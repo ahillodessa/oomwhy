@@ -17,6 +17,29 @@ Commands: `explain`, `list`, `check` (v0.1); `show`, `cgroup`, `explain --list-r
 - `EventFilter { since, pid, cgroup }` and `select_event(&[OomEvent], &EventFilter) -> Option<&OomEvent>`.
 - `CliError`: maps every failure to an exit code.
 
+**Orchestration steps for `explain`**
+
+1. Open the source and get the line iterator (`source`).
+2. Pass the lines to `parse` and receive events. `source` and `parse` never call each other.
+3. Select one event with the filters.
+4. Convert the event into log facts with `facts::facts_from_event` (facts tagged `KernelLog`).
+5. Ask the providers for extra facts (`providers`).
+6. Merge all facts into one `FactSet` (`facts`).
+7. Call `rules::evaluate(&FactSet)` and receive a `Report`.
+8. Render the report (`render`) and print it.
+
+**Orchestration steps for `check`**
+
+`cli` has no `probes` module. Each domain checks its own area, and `cli` assembles the result:
+
+| Call | Answers |
+|---|---|
+| `source::check_access()` | Is the kernel log readable (`journalctl -k`, `/dev/kmsg`, `kernel.dmesg_restrict`)? |
+| `cgroups::check_support()` | Is cgroup v2 mounted, is `memory` in `cgroup.controllers`, does `memory.peak` exist? |
+| `providers::check_available()` | Which optional tools exist (`systemctl`, `docker`, `podman`)? |
+
+`cli` combines the three answers into a `CheckReport` (the type is defined in `facts`) and passes it to `render`.
+
 **Exit codes**
 
 | Code | Meaning |
@@ -33,7 +56,7 @@ Commands: `explain`, `list`, `check` (v0.1); `show`, `cgroup`, `explain --list-r
 - Color is off when stdout is not a terminal, when `NO_COLOR` is set, or with `--no-color`.
 - `anyhow` is used only in `main.rs`. The library returns typed errors (`thiserror`).
 - `cli` builds the provider list from options and what is available.
-- `cli` hands the line iterator from `source` to `parse`, so `source` and `parse` never call each other.
+- `cli` owns all conversions between domains (event to facts, facts to fact set), so no other domain needs to know about its neighbours.
 
 **Testing:** `assert_cmd` integration tests against fixture files (never live logs), covering every exit code.
 
@@ -47,6 +70,7 @@ sequenceDiagram
     participant C as cli
     participant S as source
     participant P as parse
+    participant F as facts
     participant PR as providers
     participant R as rules
     participant RN as render
@@ -66,12 +90,40 @@ sequenceDiagram
     alt no event
         C-->>U: "no OOM event found", exit 1 (0 with --exit-zero)
     else event found
+        C->>F: facts_from_event(event)
+        F-->>C: log facts
         C->>PR: collect_all(event)
-        PR-->>C: facts + checked notes
-        C->>R: evaluate(fact set)
+        PR-->>C: provider facts + checked notes
+        C->>F: FactSet::from(all facts)
+        F-->>C: FactSet
+        C->>R: evaluate(FactSet)
         R-->>C: Report
         C->>RN: render(report, format)
         RN-->>C: String
         C-->>U: stdout, exit 0 (4 if incomplete)
     end
+```
+
+## Sequence diagram (`check`)
+
+```mermaid
+sequenceDiagram
+    actor U as user
+    participant C as cli
+    participant S as source
+    participant G as cgroups
+    participant PR as providers
+    participant RN as render
+
+    U->>C: oomwhy check
+    C->>S: check_access()
+    S-->>C: log access items
+    C->>G: check_support()
+    G-->>C: cgroup support items
+    C->>PR: check_available()
+    PR-->>C: tool availability items
+    C->>C: build CheckReport (type from facts)
+    C->>RN: render_check(report, format)
+    RN-->>C: String
+    C-->>U: stdout, exit 0 (3 if no log source is readable)
 ```
