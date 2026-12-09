@@ -1,6 +1,9 @@
 use crate::facts::facts_main;
 use crate::rules::rules_main;
 
+use clap::{ValueEnum};
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
 pub enum Format { 
     Text,
     Json,

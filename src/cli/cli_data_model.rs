@@ -1,11 +1,25 @@
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
+use crate::source::source_main;
+use crate::cgroups::cgroups_main;
+use crate::render::render_main;
+
 #[derive(Parser, Debug)]
 #[command(version, about)]
 pub struct OOMWhyCli {
     #[command(subcommand)]
     pub command: OOMWhyCliCommands,
+    #[arg(long, global = true)]
+    pub format: Option<render_main::Format>,
+    #[arg(long, global = true)]
+    pub json: bool,
+    #[arg(long, global = true)]
+    pub verbose: bool,
+    #[arg(long, global = true)]
+    pub no_color: bool,
+    #[arg(long, global = true)]
+    pub exit_zero: bool,
 }
 
 #[derive(Subcommand, Debug)]
@@ -30,7 +44,7 @@ pub struct ExplainArgs {
             required_unless_present("source")
         )
     ]
-    pub file_name: Option<PathBuf> ,
+    pub file: Option<PathBuf> ,
 
 }
 
