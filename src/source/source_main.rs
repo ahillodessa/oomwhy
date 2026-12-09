@@ -1,4 +1,6 @@
 use std::path::PathBuf;
+use thiserror::Error;
+
 use crate::facts::facts_main;
 
 pub enum SourceKind {
@@ -20,10 +22,15 @@ pub trait LogSource {
     fn lines(&mut self) -> Result<Vec<LogLine>, SourceError>;
 }
 
+#[derive(Debug, Error)]
 pub enum SourceError {
+    #[error("File not found: {0}")]
     NotFound(PathBuf),
+    #[error("Permission denied for: {what}, hint: {hint}")]
     PermissionDenied { what: String, hint: String },   // cli maps to exit 3
-    Io(std::io::Error),
+    #[error("Failed to open log file: {0}")]
+    Io(#[from]std::io::Error),
+    #[error("Invalid format: {0}")]
     InvalidFormat(String),
 }
 

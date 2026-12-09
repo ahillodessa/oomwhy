@@ -1,26 +1,41 @@
-use super::cli_data_model::{OOMWhyCli, OOMWhyCliCommands, SourceKind};
-use clap::Parser;
-use crate::source::source_main;
+use std::path::PathBuf;
 
-pub fn parse() {
+use super::cli_data_model::{OOMWhyCli, OOMWhyCliCommands, SourceKind};
+use super::errors::CliError;
+use crate::{cli::cli_data_model::ExplainArgs, source::source_main};
+
+use clap::Parser;
+
+pub enum Outcome {
+    Done,
+    NothingFound,
+    Incomplete,
+}
+pub fn run() -> Result<Outcome, CliError> {
     let args = OOMWhyCli::parse();
     println!("{:#?}", args);
 
     match args.command {
-        OOMWhyCliCommands::Explain(explain_args ) => {
-            match(explain_args.source, explain_args.file_name) {
-                (SourceKind::File, Some(path)) => {
-                    println!("Reading from file {:?}", path);
-                    source_main::open(&source_main::SourceKind::File(path)); 
-                },
-                (SourceKind::Auto, _) => println!("Auto-detecting OOM source..."),
-                (SourceKind::StdIn, _) => println!("Reading from stdin..."),
-                (SourceKind::JournalK, _) => println!("Reading from journalctl -k..."),
-                (SourceKind::KMsg, _) => println!("Reading from /dev/kmsg..."),
-                (SourceKind::File, None) => unreachable!("clap enforces required_if_eq"),
-            }
-        },
-        OOMWhyCliCommands::List => println!("List of all OOM events found"),
-        OOMWhyCliCommands::Check => println!("Checks what this machine allows (log access, cgroup v2, sysctls)"),
+        OOMWhyCliCommands::Explain(explain_args ) => explain(explain_args),
+        OOMWhyCliCommands::List => todo!("list"),
+        OOMWhyCliCommands::Check => todo!("list"),
+    }
+}
+
+fn explain(args: ExplainArgs) -> Result<Outcome, CliError> {
+    let kind = to_source_kind(args.source, args.file)?;
+    let _ = source_main::open(&kind)?;
+    Ok(Outcome::Done)
+}
+
+fn to_source_kind(source: SourceKind , file: Option<PathBuf>) -> Result<source_main::SourceKind, CliError> {
+    match(source, file) {
+        (SourceKind::File, Some(path)) | (SourceKind::Auto, Some(path)) => Ok(source_main::SourceKind::File(path)),
+        (SourceKind::File, None) => Err(CliError::Usage("--source needs a file path".into())),
+        (SourceKind::Auto, _) => Ok(source_main::SourceKind::Auto),
+        (SourceKind::StdIn, _) => Ok(source_main::SourceKind::Stdin),
+        (SourceKind::JournalK, _) => Ok(source_main::SourceKind::Journal),
+        (SourceKind::KMsg, _) => Ok(source_main::SourceKind::Kmsg),
+        (_, Some(_)) => Err(CliError::Usage("file path can be combined only with --".to_string())),
     }
 }
