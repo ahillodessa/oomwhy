@@ -12,6 +12,7 @@ pub enum SourceKind {
     Kmsg,                    // v0.2
 }
 
+#[derive(Debug)]
 pub struct LogLine {
     pub index: usize,        // 0-based line number, used as evidence
     pub text: String,        // timestamp prefix already removed
