@@ -1,3 +1,5 @@
 /target
-/sys-kernel-logs-analyze
+/sys-kernel-logs-analyze/predictions.md
+/sys-kernel-logs-analyze/*.log
+/sys-kernel-logs-analyze/test-oom-app/build
 /.vscode
