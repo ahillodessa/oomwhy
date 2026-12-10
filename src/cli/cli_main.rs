@@ -13,8 +13,6 @@ pub enum Outcome {
 }
 pub fn run() -> Result<Outcome, CliError> {
     let args = OOMWhyCli::parse();
-    println!("{:#?}", args);
-
     match args.command {
         OOMWhyCliCommands::Explain(explain_args ) => explain(explain_args),
         OOMWhyCliCommands::List => todo!("list"),
@@ -24,7 +22,9 @@ pub fn run() -> Result<Outcome, CliError> {
 
 fn explain(args: ExplainArgs) -> Result<Outcome, CliError> {
     let kind = to_source_kind(args.source, args.file)?;
-    let _ = source_main::open(&kind)?;
+    let mut open = source_main::open(&kind)?;
+    open.lines()?;
+
     Ok(Outcome::Done)
 }
 

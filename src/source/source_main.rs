@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use thiserror::Error;
 
 use crate::facts::facts_main;
+use super::source_file::FileSource;
 
 pub enum SourceKind {
     Auto,                    // v0.2: journal, then kmsg
@@ -11,11 +12,11 @@ pub enum SourceKind {
     Kmsg,                    // v0.2
 }
 
+#[derive(Debug)]
 pub struct LogLine {
     pub index: usize,        // 0-based line number, used as evidence
     pub text: String,        // timestamp prefix already removed
     pub time: Option<facts_main::Timestamp>,
-
 }
 
 pub trait LogSource {
@@ -34,8 +35,13 @@ pub enum SourceError {
     InvalidFormat(String),
 }
 
+// Return smart pointer to a trait realization
+// In fact, just fabric method
 pub fn open(kind: &SourceKind) -> Result<Box<dyn LogSource>, SourceError> {
-    Err(SourceError::InvalidFormat("".to_string()))
+    match kind {
+        SourceKind::File(f) => Ok(Box::new(FileSource{file: f.clone()})),
+        _ => todo!("implement possible variants"),
+    }
 }
 
 pub fn check_access() -> Vec<facts_main::CheckItem> {
