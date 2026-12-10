@@ -84,12 +84,8 @@ pub struct GroupKill { pub cgroup: String, pub killed: Vec<Task> }
 pub struct Timestamp {
     pub unix_seconds: Option<i64>,       // None if only "seconds since boot" is known
     pub since_boot: Option<f64>,
-    pub precision: Precision,
     pub origin: TimeOrigin,
 }
-
-#[derive(Debug)]
-pub enum Precision { Exact, Approximate }
 
 #[derive(Debug)]
 pub enum TimeOrigin { JournalRealtime, DmesgIso, ConvertedFromBoot, Unknown }

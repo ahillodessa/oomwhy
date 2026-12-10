@@ -17,7 +17,6 @@ pub struct LogLine {
     pub index: usize,        // 0-based line number, used as evidence
     pub text: String,        // timestamp prefix already removed
     pub time: Option<facts_main::Timestamp>,
-
 }
 
 pub trait LogSource {
