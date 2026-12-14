@@ -1,28 +1,38 @@
 use crate::rules::rules_main;
-use serde::{Serialize};
+use serde::Serialize;
 
 use std::collections::BTreeMap;
 
+#[derive(Debug)]
 pub struct OomEvent {
-    pub id: usize,                       // 1..N in log order
+    pub id: usize, // 1..N in log order
     pub time: Option<Timestamp>,
     pub kind: OomKind,
-    pub trigger: Option<Task>,           // the process that hit the OOM
+    pub trigger: Option<Task>, // the process that hit the OOM
     pub victim: Option<Victim>,
     pub cgroup: Option<CgroupPaths>,
-    pub memcg: Option<MemcgStats>,       // figures from the kernel log
-    pub summary: Option<MemSummary>,     // global memory summary lines
-    pub tasks: Vec<TaskRow>,             // the kernel's task table
+    pub memcg: Option<MemcgStats>,   // figures from the kernel log
+    pub summary: Option<MemSummary>, // global memory summary lines
+    pub tasks: Vec<TaskRow>,         // the kernel's task table
     pub group_kill: Option<GroupKill>,
-    pub first_line: usize,               // line indexes of the whole report
+    pub first_line: usize, // line indexes of the whole report
     pub last_line: usize,
-    pub raw_lines: Vec<String>,          // unknown lines kept as text
+    pub raw_lines: Vec<String>, // unknown lines kept as text
 }
 
-pub enum OomKind { Global, Cgroup }
+#[derive(Debug)]
+pub enum OomKind {
+    Global,
+    Cgroup,
+}
 
-pub struct Task { pub pid: u32, pub name: String }
+#[derive(Debug, Clone)]
+pub struct Task {
+    pub pid: u32,
+    pub name: String,
+}
 
+#[derive(Debug, Clone)]
 pub struct Victim {
     pub task: Task,
     pub oom_score_adj: Option<i32>,
@@ -32,12 +42,15 @@ pub struct Victim {
     pub shmem_rss_kib: Option<u64>,
 }
 
+#[derive(Debug)]
 pub struct CgroupPaths {
-    pub oom_memcg: String,               // the cgroup that hit its limit
-    pub task_memcg: Option<String>,      // the victim's own cgroup
+    pub oom_memcg: String,          // the cgroup that hit its limit
+    pub task_memcg: Option<String>, // the victim's own cgroup
 }
 
-pub struct MemcgStats {                  // all in bytes; None = not in this kernel's log
+#[derive(Debug, Default)]
+pub struct MemcgStats {
+    // all in bytes; None = not in this kernel's log
     pub usage: Option<u64>,
     pub limit: Option<u64>,
     pub swap_usage: Option<u64>,
@@ -67,6 +80,7 @@ pub struct MemSummary {
     pub swap_free: Option<u64>,
 }
 
+#[derive(Debug)]
 pub struct TaskRow {
     pub pid: u32,
     pub uid: Option<u32>,
@@ -78,18 +92,28 @@ pub struct TaskRow {
     pub name: String,
 }
 
-pub struct GroupKill { pub cgroup: String, pub killed: Vec<Task> }
+#[derive(Debug)]
+pub struct GroupKill {
+    pub cgroup: String,
+    pub killed: Vec<Task>,
+}
 
 #[derive(Debug)]
 pub struct Timestamp {
-    pub unix_seconds: Option<i64>,       // None if only "seconds since boot" is known
+    pub unix_seconds: Option<i64>, // None if only "seconds since boot" is known
     pub since_boot: Option<f64>,
     pub origin: TimeOrigin,
 }
 
 #[derive(Debug)]
-pub enum TimeOrigin { JournalRealtime, DmesgIso, ConvertedFromBoot, Unknown }
+pub enum TimeOrigin {
+    JournalRealtime,
+    DmesgIso,
+    ConvertedFromBoot,
+    Unknown,
+}
 
+#[derive(Debug)]
 pub struct CgroupSnapshot {
     pub path: String,
     pub max: Field<Limit>,
@@ -98,15 +122,32 @@ pub struct CgroupSnapshot {
     pub peak: Field<u64>,
     pub swap_max: Field<Limit>,
     pub oom_group: Field<bool>,
-    pub events: Field<CgroupEvents>,          // hierarchical
-    pub events_local: Field<CgroupEvents>,    // this cgroup only
+    pub events: Field<CgroupEvents>,       // hierarchical
+    pub events_local: Field<CgroupEvents>, // this cgroup only
     pub stat: Field<BTreeMap<String, u64>>,
-    pub pressure: Field<String>,              // raw text; parse later if needed
+    pub pressure: Field<String>, // raw text; parse later if needed
 }
-pub enum Limit { Unlimited, Bytes(u64) }
-pub enum Field<T> { Value(T), Missing, Denied }
-pub struct CgroupEvents { pub low: u64, pub high: u64, pub max: u64, pub oom: u64, pub oom_kill: u64 }
 
+#[derive(Debug)]
+pub enum Limit {
+    Unlimited,
+    Bytes(u64),
+}
+#[derive(Debug)]
+pub enum Field<T> {
+    Value(T),
+    Missing,
+    Denied,
+}
+#[derive(Debug)]
+pub struct CgroupEvents {
+    pub low: u64,
+    pub high: u64,
+    pub max: u64,
+    pub oom: u64,
+    pub oom_kill: u64,
+}
+#[derive(Debug)]
 pub struct Fact {
     pub key: FactKey,
     pub value: FactValue,
@@ -114,21 +155,54 @@ pub struct Fact {
     pub evidence: Evidence,
 }
 
+#[derive(Debug)]
 #[non_exhaustive]
 pub enum FactKey {
-    EventKind, Limit, Usage, Anon, File, Shmem, KernelMem, PageTables,
-    SwapMax, SwapUsage, HighLimit, OomGroup,
-    VictimPid, VictimScore, VictimRss, LargestTaskRss,
-    EventsMax, EventsOomKill,
-    UnitResult, ExitStatus, ContainerOomFlag, OomdKill,
+    EventKind,
+    Limit,
+    Usage,
+    Anon,
+    File,
+    Shmem,
+    KernelMem,
+    PageTables,
+    SwapMax,
+    SwapUsage,
+    HighLimit,
+    OomGroup,
+    VictimPid,
+    VictimScore,
+    VictimRss,
+    LargestTaskRss,
+    EventsMax,
+    EventsOomKill,
+    UnitResult,
+    ExitStatus,
+    ContainerOomFlag,
+    OomdKill,
 }
 
-pub enum FactValue { Bytes(u64), Count(u64), Int(i64), Bool(bool), Text(String), Path(String) }
+#[derive(Debug)]
+pub enum FactValue {
+    Bytes(u64),
+    Count(u64),
+    Int(i64),
+    Bool(bool),
+    Text(String),
+    Path(String),
+}
 
+#[derive(Debug)]
 pub enum FactSource {
-    KernelLog, LiveCgroup, WatchSnapshot, Systemd, Container, Oomd, ExitCode,
+    KernelLog,
+    LiveCgroup,
+    WatchSnapshot,
+    Systemd,
+    Container,
+    Oomd,
+    ExitCode,
 }
-
+#[derive(Debug)]
 pub enum Evidence {
     LogLine { index: usize },
     File { path: String, key: Option<String> },
@@ -137,7 +211,7 @@ pub enum Evidence {
 }
 
 #[derive(Default, Debug)]
-pub struct FactSet { /* Vec<Fact> inside */ }
+pub struct FactSet {/* Vec<Fact> inside */}
 impl FactSet {
     pub fn from(facts: Vec<Fact>) -> Self {
         Self::default()
@@ -145,10 +219,10 @@ impl FactSet {
     pub fn all(&self, key: FactKey) -> Vec<&Fact> {
         let ret_fact = Vec::new();
         ret_fact
-    }          // every source's answer
+    } // every source's answer
     pub fn bytes(&self, key: FactKey) -> Option<u64> {
         None
-    }       // best source first
+    } // best source first
     pub fn text(&self, key: FactKey) -> Option<&str> {
         None
     }
@@ -157,49 +231,64 @@ impl FactSet {
     }
     pub fn agree(&self, key: FactKey) -> Option<bool> {
         None
-    }      // None if fewer than two sources
+    } // None if fewer than two sources
 }
 
 pub fn facts_from_event(event: &OomEvent) -> Vec<Fact> {
     let ret_fact = Vec::new();
     ret_fact
-}        // source = KernelLog
+} // source = KernelLog
 pub fn facts_from_snapshot(s: &CgroupSnapshot) -> Vec<Fact> {
     let ret_fact = Vec::new();
     ret_fact
-}   // source = LiveCgroup
+} // source = LiveCgroup
 
+#[derive(Debug)]
 pub struct Finding {
     pub rule: rules_main::RuleId,
     pub text: String,
     pub role: Role,
     pub confidence: Confidence,
-    pub evidence: Vec<Evidence>,         // never empty
-    pub hints: Vec<String>,              // "consider ...", never commands
+    pub evidence: Vec<Evidence>, // never empty
+    pub hints: Vec<String>,      // "consider ...", never commands
 }
-pub enum Role { Primary, Contributing }
-pub enum Confidence { High, Medium, Low }
 
+#[derive(Debug)]
+pub enum Role {
+    Primary,
+    Contributing,
+}
+
+#[derive(Debug)]
+pub enum Confidence {
+    High,
+    Medium,
+    Low,
+}
+
+#[derive(Debug)]
 pub struct Report {
     pub schema_version: u32,
     pub event: OomEvent,
     pub findings: Vec<Finding>,
-    pub checked: Vec<String>,            // what was looked at, including failures
+    pub checked: Vec<String>, // what was looked at, including failures
     pub warnings: Vec<String>,
 }
 
-pub struct CheckReport { 
-    pub items: Vec<CheckItem> 
+#[derive(Debug)]
+pub struct CheckReport {
+    pub items: Vec<CheckItem>,
 }
+#[derive(Debug)]
 pub struct CheckItem {
     pub name: String,
     pub status: CheckStatus,
     pub detail: String,
-    pub hint: Option<String> 
+    pub hint: Option<String>,
 }
-pub enum CheckStatus { 
+#[derive(Debug)]
+pub enum CheckStatus {
     Ok,
     Warn,
-    Fail
+    Fail,
 }
-

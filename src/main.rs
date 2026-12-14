@@ -1,11 +1,11 @@
+mod cgroups;
 mod cli;
-mod source;
 mod facts;
 mod parse;
-mod cgroups;
 mod providers;
-mod rules;
 mod render;
+mod rules;
+mod source;
 
 use std::process::ExitCode;
 

@@ -1,24 +1,23 @@
-use thiserror::Error;
-use crate::source::source_main::SourceError;
 use crate::cgroups::cgroups_main;
-
+use crate::source::source_main::SourceError;
+use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum CliError {
     #[error("{0}")]
-    Usage(String),  // exit 2
+    Usage(String), // exit 2
     #[error(transparent)]
-    Source(#[from]SourceError),  // exit 3
+    Source(#[from] SourceError), // exit 3
     #[error("No events found")]
-    NoEvents,                     // exit 1
+    NoEvents, // exit 1
     #[error("Parse is incomplete")]
-    IncompleteParse,              // exit 4, output still printed
+    IncompleteParse, // exit 4, output still printed
     #[error("{0}")]
-    Cgroup(#[from]cgroups_main::CgroupError),
+    Cgroup(#[from] cgroups_main::CgroupError),
 }
 
 impl CliError {
-    pub fn exit_code(&self) -> u8{
+    pub fn exit_code(&self) -> u8 {
         match self {
             CliError::Usage(_) => 2,
             CliError::Source(_) => 3,
