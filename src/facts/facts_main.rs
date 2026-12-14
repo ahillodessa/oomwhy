@@ -3,7 +3,7 @@ use serde::Serialize;
 
 use std::collections::BTreeMap;
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct OomEvent {
     pub id: usize, // 1..N in log order
     pub time: Option<Timestamp>,
@@ -20,19 +20,20 @@ pub struct OomEvent {
     pub raw_lines: Vec<String>, // unknown lines kept as text
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum OomKind {
     Global,
     Cgroup,
+    Unknown,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Task {
     pub pid: u32,
     pub name: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Victim {
     pub task: Task,
     pub oom_score_adj: Option<i32>,
@@ -42,13 +43,13 @@ pub struct Victim {
     pub shmem_rss_kib: Option<u64>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct CgroupPaths {
     pub oom_memcg: String,          // the cgroup that hit its limit
     pub task_memcg: Option<String>, // the victim's own cgroup
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct MemcgStats {
     // all in bytes; None = not in this kernel's log
     pub usage: Option<u64>,
@@ -80,7 +81,7 @@ pub struct MemSummary {
     pub swap_free: Option<u64>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TaskRow {
     pub pid: u32,
     pub uid: Option<u32>,
@@ -92,20 +93,20 @@ pub struct TaskRow {
     pub name: String,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct GroupKill {
     pub cgroup: String,
     pub killed: Vec<Task>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Timestamp {
     pub unix_seconds: Option<i64>, // None if only "seconds since boot" is known
     pub since_boot: Option<f64>,
     pub origin: TimeOrigin,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum TimeOrigin {
     JournalRealtime,
     DmesgIso,

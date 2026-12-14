@@ -1,21 +1,24 @@
 use std::str::FromStr;
 
-use crate::facts::facts_main::{self, OomEvent, TaskRow};
-use crate::source::source_main;
+use crate::facts::facts_main::{self, OomEvent, OomKind, TaskRow, Timestamp, Victim};
+use crate::source::source_main::LogLine;
 
-const OOOM_EVENT_START: &str = "invoked oom-killer:";
+const OOM_EVENT_START: &str = "invoked oom-killer:";
 const KILL_PROCESS_LINE: &str = "Killed process";
-const START_TASK_TABLE: &str = "Tasks state (memory values in pages):";
-const MEM_USAGE_LINE: &str = "memory: ";
-const SWAP_USAGE_LINE: &str = "swap: ";
+const START_TASK_TABLE: &str = "Tasks state ";
+const MEM_USAGE_LINE: &str = "memory: usage ";
+const SWAP_USAGE_LINE: &str = "swap: usage ";
 const START_MEMCG_STAT_LINE: &str = "Memory cgroup stats for";
 const END_MEMCG_STAT_LINE: &str = "Memory cgroup min protection";
+const OOM_KILL_START: &str = "oom-kill:";
 
+#[derive(Debug, PartialEq, Clone)]
 pub struct ParseOutput {
     pub events: Vec<OomEvent>,
     pub warnings: Vec<ParseWarning>,
 }
 
+#[derive(Debug, PartialEq, Clone)]
 pub enum ParseWarning {
     IncompleteEvent {
         event_id: usize,
@@ -27,11 +30,11 @@ pub enum ParseWarning {
     }, // e.g. "Killed process" found, pid unreadable
 }
 
-fn new_oom_event() -> OomEvent {
+fn new_oom_event(id: usize, time: Option<Timestamp>, first_line: usize) -> OomEvent {
     OomEvent {
-        id: 0,
-        time: None,
-        kind: facts_main::OomKind::Cgroup,
+        id,
+        time: time,
+        kind: facts_main::OomKind::Unknown,
         trigger: None,
         victim: None,
         cgroup: None,
@@ -39,9 +42,23 @@ fn new_oom_event() -> OomEvent {
         summary: None,
         tasks: Vec::new(),
         group_kill: None,
-        first_line: 0,
+        first_line,
         last_line: 0,
         raw_lines: Vec::new(),
+    }
+}
+
+fn new_victim(pid: u32, name: &str) -> Victim {
+    facts_main::Victim {
+        task: facts_main::Task {
+            pid,
+            name: name.to_string(),
+        },
+        oom_score_adj: None,
+        total_vm_kib: None,
+        anon_rss_kib: None,
+        file_rss_kib: None,
+        shmem_rss_kib: None,
     }
 }
 
@@ -62,27 +79,35 @@ fn get_col<T: FromStr>(header: &[String], tokens: &[&str], name: &str) -> Option
         .and_then(|t| t.parse::<T>().ok())
 }
 
-fn parse_memcgroup_line(line: &str, oom_event: &mut OomEvent) {
-    if line.contains(MEM_USAGE_LINE)
-        && line.contains("usage ")
-        && line.contains("limit ")
-        && line.contains("failcnt ")
+fn incomplete_event(ev: &OomEvent, warnings: &mut Vec<ParseWarning>, events: &mut Vec<OomEvent>) {
+    warnings.push(ParseWarning::IncompleteEvent {
+        event_id: ev.id,
+        missing: "Incompleted event found",
+    });
+    events.push(ev.clone());
+}
+
+fn parse_memcgroup_line(line: &LogLine, oom_event: &mut OomEvent) -> Option<ParseWarning> {
+    if line.text.contains("usage ")
+        && line.text.contains("limit ")
+        && line.text.contains("failcnt ")
     {
-        if let Some((_, after_prefix)) = line.split_once(MEM_USAGE_LINE) {
+        if let Some((_, after_prefix)) = line.text.split_once(MEM_USAGE_LINE) {
             let mut usage: Option<u64> = None;
             let mut limit: Option<u64> = None;
             let mut fail_count: Option<u64> = None;
 
             for token in after_prefix.trim_start().split(",") {
                 let cleaned_token = token.trim_start();
+                // convert to bytes
                 if cleaned_token.starts_with("usage ") {
-                    usage = get_value_from_slice(cleaned_token, " ");
+                    usage = get_value_from_slice(cleaned_token, " ").map(|v: u64| v * 1024);
                 }
                 if cleaned_token.starts_with("limit ") {
-                    limit = get_value_from_slice(cleaned_token, " ");
+                    limit = get_value_from_slice(cleaned_token, " ").map(|v: u64| v * 1024);
                 }
                 if cleaned_token.starts_with("failcnt ") {
-                    fail_count = get_value_from_slice(cleaned_token, " ");
+                    fail_count = get_value_from_slice(cleaned_token, " ").map(|v: u64| v * 1024);
                 }
             }
 
@@ -90,17 +115,21 @@ fn parse_memcgroup_line(line: &str, oom_event: &mut OomEvent) {
             val.usage = usage;
             val.limit = limit;
             val.fail_count = fail_count;
+            return None;
         }
     }
+    Some(ParseWarning::FieldNotParsed {
+        line: line.index,
+        what: "Mem cgroup line is malformed",
+    })
 }
 
-fn parse_swapcgroup_line(line: &str, oom_event: &mut OomEvent) {
-    if line.contains(SWAP_USAGE_LINE)
-        && line.contains("usage ")
-        && line.contains("limit ")
-        && line.contains("failcnt ")
+fn parse_swapcgroup_line(line: &LogLine, oom_event: &mut OomEvent) -> Option<ParseWarning> {
+    if line.text.contains("usage ")
+        && line.text.contains("limit ")
+        && line.text.contains("failcnt ")
     {
-        if let Some((_, after_prefix)) = line.split_once(SWAP_USAGE_LINE) {
+        if let Some((_, after_prefix)) = line.text.split_once(SWAP_USAGE_LINE) {
             let mut usage: Option<u64> = None;
             let mut limit: Option<u64> = None;
 
@@ -116,27 +145,34 @@ fn parse_swapcgroup_line(line: &str, oom_event: &mut OomEvent) {
             let val = oom_event.memcg.get_or_insert_with(Default::default);
             val.swap_usage = usage;
             val.swap_limit = limit;
+            return None;
         }
     }
+    Some(ParseWarning::FieldNotParsed {
+        line: line.index,
+        what: "Swap group line is malformed",
+    })
 }
 
-fn parse_task_header(line: &str, header: &mut Vec<String>) {
+fn parse_task_header(line: &LogLine, header: &mut Vec<String>) -> Option<ParseWarning> {
+    if !line.text.starts_with("[  pid  ]") {
+        return Some(ParseWarning::FieldNotParsed {
+            line: line.index,
+            what: "Tasks header line is malformed",
+        });
+    }
     // header: ["pid","uid","tgid","total_vm","rss","rss_anon", ... ,"oom_score_adj","name"]
-    if let Some((first, rest)) = line.split_once("]") {
+    if let Some((first, rest)) = line.text.split_once("]") {
         let pid = first.trim_start_matches("[").trim();
         header.push(pid.to_string());
         for token in rest.split_ascii_whitespace() {
             header.push(token.to_string());
         }
     }
-    // println!("tasks table parse header");
-    // for h in header {
-    //     println!("{}", h);
-    // }
+    None
 }
 
 fn parse_task_row(line: &str, header: &Vec<String>, oom_event: &mut OomEvent) -> bool {
-    println!("parse task row: {}", line);
     let Some(after_open) = line.trim_start().strip_prefix('[') else {
         return false;
     };
@@ -148,7 +184,7 @@ fn parse_task_row(line: &str, header: &Vec<String>, oom_event: &mut OomEvent) ->
     };
 
     let mut tokens: Vec<&str> = rest.split_ascii_whitespace().collect();
-    // have to add this in beginning of the list to get correct indexes for get_col
+    // need to add this at the beginning of the list to get correct indexes for get_col
     // TODO: find a way to use a more pretty code
     tokens.insert(0, pid_str);
     let name = header
@@ -167,125 +203,191 @@ fn parse_task_row(line: &str, header: &Vec<String>, oom_event: &mut OomEvent) ->
         oom_score_adj: get_col(header, &tokens, "oom_score_adj"),
         name: name.unwrap_or_default(),
     };
-    println!("add task: {:?}", task);
     oom_event.tasks.push(task);
     true
 }
 
-fn parse_memcgroup_stats(line: &str, oom_event: &mut OomEvent) -> bool {
-    if line.contains(END_MEMCG_STAT_LINE) {
-        return false;
-    }
-    let memcg_val = oom_event.memcg.get_or_insert_default();
-    if let Some((first, second)) = line.split_once(" ") {
-        match first {
-            "anon" => memcg_val.anon = second.parse::<u64>().ok(),
-            "file" => memcg_val.file = second.parse::<u64>().ok(),
-            "shmem" => memcg_val.shmem = second.parse::<u64>().ok(),
-            "kernel" => memcg_val.kernel = second.parse::<u64>().ok(),
-            "pagetables" => memcg_val.page_tables = second.parse::<u64>().ok(),
-            _ => {}
-        }
-    }
-    true
+fn parse_stat_line(line: &str) -> Option<(&str, u64)> {
+    let mut it = line.split_ascii_whitespace();
+    let key = it.next()?;
+    let val = it.next()?.parse().ok()?;
+    it.next().is_none().then_some((key, val))
 }
 
-fn parse_killed_line(line: &str, oom_event: &mut OomEvent) -> bool {
-    if line.contains(KILL_PROCESS_LINE) {
-        if let Some((_, after_prefix)) = line.split_once(KILL_PROCESS_LINE) {
-            if let Some((pid, rest)) = after_prefix.trim_start().split_once(' ') {
-                let pid = pid.parse::<u32>().ok().unwrap();
-                if let Some((_, after_open_paren)) = rest.split_once('(') {
-                    if let Some((raw_name, metrics_str)) = after_open_paren.rsplit_once(')') {
-                        let mut victim = facts_main::Victim {
-                            task: facts_main::Task {
-                                pid,
-                                name: raw_name.to_string(),
-                            },
-                            oom_score_adj: None,
-                            total_vm_kib: None,
-                            anon_rss_kib: None,
-                            file_rss_kib: None,
-                            shmem_rss_kib: None,
-                        };
+fn parse_memcgroup_stats(line: &LogLine, oom_event: &mut OomEvent) -> Option<ParseWarning> {
+    let memcg_val = oom_event.memcg.get_or_insert_default();
+    if let Some((first, second)) = parse_stat_line(&line.text.to_string()) {
+        match first {
+            "anon" => memcg_val.anon = Some(second),
+            "file" => memcg_val.file = Some(second),
+            "shmem" => memcg_val.shmem = Some(second),
+            "kernel" => memcg_val.kernel = Some(second),
+            "pagetables" => memcg_val.page_tables = Some(second),
+            _ => {}
+        }
+    } else {
+        return Some(ParseWarning::FieldNotParsed {
+            line: line.index,
+            what: "Mem cgroup line is malformed",
+        });
+    }
+    None
+}
 
-                        for token in metrics_str.split_ascii_whitespace() {
-                            if token.starts_with("total-vm:") {
-                                victim.total_vm_kib = get_value_from_slice(token, ":");
-                            } else if token.starts_with("anon-rss:") {
-                                victim.anon_rss_kib = get_value_from_slice(token, ":");
-                            } else if token.starts_with("file-rss:") {
-                                victim.file_rss_kib = get_value_from_slice(token, ":");
-                            } else if token.starts_with("shmem-rss:") {
-                                victim.shmem_rss_kib = get_value_from_slice(token, ":");
-                            } else if token.starts_with("oom_score_adj:") {
-                                victim.oom_score_adj = get_value_from_slice(token, ":");
-                            }
-                        }
-                        oom_event.victim = Some(victim);
-                        return true;
+fn parse_oom_kill_line(line: &LogLine, oom_event: &mut OomEvent) -> Option<ParseWarning> {
+    let error = || {
+        Some(ParseWarning::FieldNotParsed {
+            line: line.index,
+            what: "Kill process line is malformed",
+        })
+    };
+    let kind = |val| match val {
+        "CONSTRAINT_MEMCG" => OomKind::Cgroup,
+        "CONSTRAINT_NONE" => OomKind::Global,
+        _ => OomKind::Unknown,
+    };
+    if let Some((_, rest)) = line.text.split_once(":") {
+        for token in rest.split(",") {
+            if let Some((key, val)) = token.split_once("=") {
+                match key {
+                    "constraint" => oom_event.kind = kind(val),
+                    "oom_memcg" => {
+                        let cgroup = oom_event.cgroup.get_or_insert_default();
+                        cgroup.oom_memcg = val.to_string();
                     }
+                    "task_memcg" => {
+                        let cgroup = oom_event.cgroup.get_or_insert_default();
+                        cgroup.task_memcg = Some(val.to_string());
+                    }
+                    _ => {}
+                }
+            } else {
+                return error();
+            }
+        }
+        return None;
+    }
+    return error();
+}
+
+fn parse_killed_line(line: &LogLine, oom_event: &mut OomEvent) -> Option<ParseWarning> {
+    if let Some((_, after_prefix)) = line.text.split_once(KILL_PROCESS_LINE) {
+        if let Some((pid, rest)) = after_prefix.trim_start().split_once(' ') {
+            let Ok(pid) = pid.parse::<u32>() else {
+                return Some(ParseWarning::FieldNotParsed {
+                    line: line.index,
+                    what: "Kill process line is malformed",
+                });
+            };
+
+            if let Some((_, after_open_paren)) = rest.split_once('(') {
+                if let Some((raw_name, metrics_str)) = after_open_paren.rsplit_once(')') {
+                    let mut victim = new_victim(pid, raw_name);
+
+                    for token in metrics_str.split_ascii_whitespace() {
+                        if token.starts_with("total-vm:") {
+                            victim.total_vm_kib = get_value_from_slice(token, ":");
+                        } else if token.starts_with("anon-rss:") {
+                            victim.anon_rss_kib = get_value_from_slice(token, ":");
+                        } else if token.starts_with("file-rss:") {
+                            victim.file_rss_kib = get_value_from_slice(token, ":");
+                        } else if token.starts_with("shmem-rss:") {
+                            victim.shmem_rss_kib = get_value_from_slice(token, ":");
+                        } else if token.starts_with("oom_score_adj:") {
+                            victim.oom_score_adj = get_value_from_slice(token, ":");
+                        }
+                    }
+                    oom_event.victim = Some(victim);
+                    return None;
                 }
             }
         }
     }
-    false
+    Some(ParseWarning::FieldNotParsed {
+        line: line.index,
+        what: "Kill process line is malformed",
+    })
 }
 
-pub fn parse_events(lines: impl Iterator<Item = source_main::LogLine>) -> ParseOutput {
+pub fn parse_events(lines: impl Iterator<Item = LogLine>) -> ParseOutput {
     let mut current: Option<OomEvent> = None;
     let mut events: Vec<OomEvent> = Vec::new();
     let mut warnings: Vec<ParseWarning> = Vec::new();
 
     let mut in_task_table = false;
     let mut in_stats = false;
-    let mut start_oom_line_idx = 0;
 
     let mut task_header: Vec<String> = Vec::new();
 
     for line in lines {
-        if line.text.contains(OOOM_EVENT_START) {
+        if line.text.contains(OOM_EVENT_START) {
             if let Some(prev) = current.take() {
-                warnings.push(ParseWarning::IncompleteEvent {
-                    event_id: start_oom_line_idx,
-                    missing: "Killed process line",
-                });
-                events.push(prev);
+                incomplete_event(&prev, &mut warnings, &mut events);
             }
-            start_oom_line_idx = line.index;
-            current = Some(new_oom_event());
+            current = Some(new_oom_event(events.len() + 1, line.time, line.index));
             in_task_table = false;
+            in_stats = false;
         } else if let Some(ev) = current.as_mut() {
             if in_task_table {
                 // first parse task header
                 if task_header.is_empty() {
-                    parse_task_header(&line.text, &mut task_header);
+                    // if task header is malformed, suppose that no task table is in log file
+                    if let Some(warn) = parse_task_header(&line, &mut task_header) {
+                        warnings.push(warn);
+                        in_task_table = false;
+                    }
                     continue;
                 }
-                // for next line parse task row - nex iteration in cycle
-                if !parse_task_row(&line.text, &task_header, ev) {
-                    // assume that if task row parsing is failed, task table ends.
-                    in_task_table = false;
+                if parse_task_row(&line.text, &task_header, ev) {
+                    continue;
                 }
-            } else if in_stats {
-                in_stats = parse_memcgroup_stats(&line.text, ev);
+                // assume that if task row parsing is failed, task table ends.
+                in_task_table = false;
+                task_header.clear();
+            }
+            if in_stats {
+                if line.text.starts_with(END_MEMCG_STAT_LINE) {
+                    in_stats = false;
+                }
+                if let Some(warn) = parse_memcgroup_stats(&line, ev) {
+                    warnings.push(warn);
+                }
+                continue;
+            }
+            if line.text.starts_with(MEM_USAGE_LINE) {
+                if let Some(warn) = parse_memcgroup_line(&line, ev) {
+                    warnings.push(warn);
+                }
+            } else if line.text.starts_with(SWAP_USAGE_LINE) {
+                if let Some(warn) = parse_swapcgroup_line(&line, ev) {
+                    warnings.push(warn);
+                }
+            } else if line.text.contains(OOM_KILL_START) {
+                if let Some(warn) = parse_oom_kill_line(&line, ev) {
+                    warnings.push(warn);
+                }
+            } else if line.text.starts_with(START_TASK_TABLE) {
+                in_task_table = true;
+            } else if line.text.starts_with(START_MEMCG_STAT_LINE) {
+                in_stats = true;
+            } else if line.text.contains(KILL_PROCESS_LINE) {
+                if let Some(warn) = parse_killed_line(&line, ev) {
+                    warnings.push(warn);
+                }
+                if let Some(mut finish_ev) = current.take() {
+                    // event is generated
+                    finish_ev.last_line = line.index;
+                    println!("{:#?}", finish_ev);
+                    events.push(finish_ev);
+                }
             } else {
-                parse_memcgroup_line(&line.text, ev);
-                parse_swapcgroup_line(&line.text, ev);
-                if line.text == START_TASK_TABLE {
-                    in_task_table = true;
-                } else if line.text.starts_with(START_MEMCG_STAT_LINE) {
-                    in_stats = true;
-                    // TODO: need to prevent continuos header parse
-                    task_header.clear();
-                } else if parse_killed_line(&line.text, ev) {
-                    if let Some(finis_ev) = current.take() {
-                        println!("{:?}", finis_ev);
-                        events.push(finis_ev);
-                    }
-                }
+                ev.raw_lines.push(line.text);
             }
         }
+    }
+    // if `current` is not None, that means that we have broken event
+    if let Some(ev) = current.take() {
+        incomplete_event(&ev, &mut warnings, &mut events);
     }
 
     ParseOutput { events, warnings }

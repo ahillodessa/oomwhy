@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use thiserror::Error;
 
 use super::source_file::FileSource;
-use crate::facts::facts_main;
+use crate::facts::facts_main::{CheckItem, Timestamp};
 
 pub enum SourceKind {
     Auto, // v0.2: journal, then kmsg
@@ -16,7 +16,7 @@ pub enum SourceKind {
 pub struct LogLine {
     pub index: usize, // 0-based line number, used as evidence
     pub text: String, // timestamp prefix already removed
-    pub time: Option<facts_main::Timestamp>,
+    pub time: Option<Timestamp>,
 }
 
 pub trait LogSource {
@@ -44,7 +44,7 @@ pub fn open(kind: &SourceKind) -> Result<Box<dyn LogSource>, SourceError> {
     }
 }
 
-pub fn check_access() -> Vec<facts_main::CheckItem> {
+pub fn check_access() -> Vec<CheckItem> {
     let ret_fact = Vec::new();
     ret_fact
 } // used by `oomwhy check`
