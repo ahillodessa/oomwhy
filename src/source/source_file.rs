@@ -265,7 +265,7 @@ mod tests {
         assert_eq!(parsed.index, 42);
         assert_eq!(
             parsed.text,
-            " Out of memory: Killed process 83447 (test-oom)"
+            "Out of memory: Killed process 83447 (test-oom)"
         );
 
         let ts = parsed.time.expect("expected timestamp");
