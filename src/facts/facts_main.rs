@@ -86,9 +86,12 @@ pub struct TaskRow {
     pub pid: u32,
     pub uid: Option<u32>,
     pub total_vm: Option<u64>,
-    pub rss: Option<u64>,
     pub page_tables: Option<u64>,
     pub swap: Option<u64>,
+    pub rss: Option<u64>,
+    pub rss_anon_pages: Option<u64>,
+    pub rss_file_pages: Option<u64>,
+    pub rss_shmem_pages: Option<u64>,
     pub oom_score_adj: Option<i32>,
     pub name: String,
 }
