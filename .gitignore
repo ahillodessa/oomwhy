@@ -3,3 +3,4 @@
 /sys-kernel-logs-analyze/test-oom-app/build
 /.vscode
 *.log
+!/tests/fixtures/*.log

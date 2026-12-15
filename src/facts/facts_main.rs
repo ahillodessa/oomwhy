@@ -36,11 +36,13 @@ pub struct Task {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Victim {
     pub task: Task,
+    pub uid: Option<u32>,
     pub oom_score_adj: Option<i32>,
     pub total_vm_kib: Option<u64>,
     pub anon_rss_kib: Option<u64>,
     pub file_rss_kib: Option<u64>,
     pub shmem_rss_kib: Option<u64>,
+    pub pgtables_kib: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
