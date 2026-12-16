@@ -1,9 +1,9 @@
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
-use crate::source::source_main;
 use crate::cgroups::cgroups_main;
 use crate::render::render_main;
+use crate::source::source_main;
 
 #[derive(Parser, Debug)]
 #[command(version, about)]
@@ -39,13 +39,8 @@ pub struct ExplainArgs {
     pub source: SourceKind,
 
     /// Path to the log file (required when --source is 'file')
-    #[arg(
-            required_if_eq("source", "file"),
-            required_unless_present("source")
-        )
-    ]
-    pub file: Option<PathBuf> ,
-
+    #[arg(required_if_eq("source", "file"), required_unless_present("source"))]
+    pub file: Option<PathBuf>,
 }
 
 #[derive(ValueEnum, Copy, Clone, Debug, PartialEq, Eq)]

@@ -1,18 +1,9 @@
-mod cli;
-mod source;
-mod facts;
-mod parse;
-mod cgroups;
-mod providers;
-mod rules;
-mod render;
-
 use std::process::ExitCode;
 
-use crate::cli::cli_main::Outcome;
+use oomwhy::cli::cli_main::{self, Outcome};
 
 fn main() -> ExitCode {
-    match cli::cli_main::run() {
+    match cli_main::run() {
         Ok(Outcome::Done) => ExitCode::SUCCESS,
         Ok(Outcome::NothingFound) => ExitCode::from(1),
         Ok(Outcome::Incomplete) => ExitCode::from(4),

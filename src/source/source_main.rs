@@ -1,22 +1,22 @@
 use std::path::PathBuf;
 use thiserror::Error;
 
-use crate::facts::facts_main;
 use super::source_file::FileSource;
+use crate::facts::facts_main::{CheckItem, Timestamp};
 
 pub enum SourceKind {
-    Auto,                    // v0.2: journal, then kmsg
+    Auto, // v0.2: journal, then kmsg
     File(PathBuf),
     Stdin,
-    Journal,                 // v0.2
-    Kmsg,                    // v0.2
+    Journal, // v0.2
+    Kmsg,    // v0.2
 }
 
 #[derive(Debug)]
 pub struct LogLine {
-    pub index: usize,        // 0-based line number, used as evidence
-    pub text: String,        // timestamp prefix already removed
-    pub time: Option<facts_main::Timestamp>,
+    pub index: usize, // 0-based line number, used as evidence
+    pub text: String, // timestamp prefix already removed
+    pub time: Option<Timestamp>,
 }
 
 pub trait LogSource {
@@ -28,9 +28,9 @@ pub enum SourceError {
     #[error("File not found: {0}")]
     NotFound(PathBuf),
     #[error("Permission denied for: {what}, hint: {hint}")]
-    PermissionDenied { what: String, hint: String },   // cli maps to exit 3
+    PermissionDenied { what: String, hint: String }, // cli maps to exit 3
     #[error("Failed to open log file: {0}")]
-    Io(#[from]std::io::Error),
+    Io(#[from] std::io::Error),
     #[error("Invalid format: {0}")]
     InvalidFormat(String),
 }
@@ -39,12 +39,12 @@ pub enum SourceError {
 // In fact, just fabric method
 pub fn open(kind: &SourceKind) -> Result<Box<dyn LogSource>, SourceError> {
     match kind {
-        SourceKind::File(f) => Ok(Box::new(FileSource{file: f.clone()})),
+        SourceKind::File(f) => Ok(Box::new(FileSource { file: f.clone() })),
         _ => todo!("implement possible variants"),
     }
 }
 
-pub fn check_access() -> Vec<facts_main::CheckItem> {
+pub fn check_access() -> Vec<CheckItem> {
     let ret_fact = Vec::new();
     ret_fact
-}     // used by `oomwhy check`
+} // used by `oomwhy check`

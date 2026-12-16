@@ -8,3 +8,4 @@ chrono = "0.4.45"
 clap = {version = "4.6.10", features = ["derive"]}
 serde = { version = "1.0.230", features = ["derive"] }
 thiserror = "2.0.21"
+proptest = "1"

@@ -13,13 +13,13 @@ pub struct ProviderContext<'a> {
 
 pub enum ProviderResult {
     Facts(Vec<facts_main::Fact>),
-    NotApplicable(String),       // e.g. no unit name known
-    Unavailable(String),         // e.g. tool missing, denied, timeout
+    NotApplicable(String), // e.g. no unit name known
+    Unavailable(String),   // e.g. tool missing, denied, timeout
 }
 
 pub struct Collected {
     pub facts: Vec<facts_main::Fact>,
-    pub checked: Vec<String>,    // "systemd: unavailable (systemctl not found)"
+    pub checked: Vec<String>, // "systemd: unavailable (systemctl not found)"
 }
 
 pub fn collect_all(providers: &[Box<dyn FactProvider>], ctx: &ProviderContext) -> Collected {
@@ -31,4 +31,4 @@ pub fn collect_all(providers: &[Box<dyn FactProvider>], ctx: &ProviderContext) -
 pub fn check_available() -> Vec<facts_main::CheckItem> {
     let ret_val = Vec::new();
     ret_val
-}     // systemctl, docker, podman present?
+} // systemctl, docker, podman present?

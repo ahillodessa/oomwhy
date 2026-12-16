@@ -1,6 +1,6 @@
 #!/bin/bash
 
-set -e
+set -eu
 
 [ -d './build' ] || mkdir -p build
 
