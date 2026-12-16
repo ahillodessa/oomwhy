@@ -8,7 +8,7 @@ jobs:
       - name: Get code
         uses: actions/checkout@v7
       - name: Run tests
-        run: cargo test
+        run: cargo test --all-targets
 
   build-and-run:
     needs: tests

@@ -213,3 +213,154 @@ fn constraint_beats_the_stats_fallback() {
     ]);
     assert_eq!(out.events[0].kind, OomKind::Global);
 }
+
+const OOM_KILL_PID_12: &str =
+    "oom-kill:constraint=CONSTRAINT_MEMCG,oom_memcg=/a,task_memcg=/a,task=worker,pid=12,uid=0";
+const KILLED_PID_34: &str = "Memory cgroup out of memory: Killed process 34 (worker) total-vm:1kB, anon-rss:1kB, file-rss:0kB, shmem-rss:0kB, UID:0 pgtables:4kB oom_score_adj:0";
+
+#[test]
+fn pid_mismatch_between_oom_kill_and_kill_line_warns() {
+    let out = parse(&[TRIGGER, OOM_KILL_PID_12, KILLED_PID_34]);
+    assert_eq!(out.events.len(), 1);
+    assert_eq!(out.events[0].victim.as_ref().map(|v| v.task.pid), Some(34));
+    assert_eq!(
+        out.warnings,
+        vec![ParseWarning::InconsistentVictim {
+            line: 2,
+            announced_pid: 12,
+            killed_pid: 34
+        }]
+    );
+}
+
+// ---------- matching between `oom-kill` and `killed line` pid's ----------
+
+#[test]
+fn matching_pids_give_no_warning() {
+    let out = parse(&[TRIGGER, OOM_KILL, KILLED]); // both say 83447
+    assert_eq!(out.warnings, no_warnings());
+}
+
+#[test]
+fn no_oom_kill_line_means_no_pid_comparison() {
+    let out = parse(&[TRIGGER, KILLED_PID_34]);
+    assert_eq!(out.warnings, no_warnings());
+}
+
+#[test]
+fn unparsable_kill_line_gives_one_warning_not_a_mismatch() {
+    let out = parse(&[
+        TRIGGER,
+        OOM_KILL_PID_12,
+        "Memory cgroup out of memory: Killed process abc (x) total-vm:1kB",
+    ]);
+    assert_eq!(out.warnings.len(), 1);
+    assert!(matches!(
+        out.warnings[0],
+        ParseWarning::FieldNotParsed { .. }
+    ));
+}
+
+#[test]
+fn announced_pid_does_not_leak_into_the_next_event() {
+    // event 1 is cut off after its oom-kill: line; event 2 has no oom-kill: line at all
+    let out = parse(&[TRIGGER, OOM_KILL_PID_12, TRIGGER, KILLED_PID_34]);
+    assert_eq!(out.events.len(), 2);
+    assert_eq!(incomplete_ids(&out), vec![1]);
+    assert!(
+        !out.warnings
+            .iter()
+            .any(|w| matches!(w, ParseWarning::InconsistentVictim { .. }))
+    );
+}
+
+#[test]
+fn missing_task_header_warns_but_the_next_line_is_still_classified() {
+    // kill line directly after "Tasks state": the event must still close with its victim
+    let out = parse(&[TRIGGER, TASKS_START, KILLED]);
+    assert_eq!(out.events.len(), 1);
+    assert!(incomplete_ids(&out).is_empty());
+    assert_eq!(
+        out.events[0].victim.as_ref().map(|v| v.task.pid),
+        Some(83447)
+    );
+    assert_eq!(out.warnings.len(), 1);
+    assert!(matches!(
+        out.warnings[0],
+        ParseWarning::FieldNotParsed { line: 2, .. }
+    ));
+}
+
+#[test]
+fn missing_task_header_does_not_lose_the_oom_kill_line() {
+    let out = parse(&[TRIGGER, TASKS_START, OOM_KILL, KILLED]);
+    assert!(out.events[0].cgroup.is_some());
+    assert_eq!(out.warnings.len(), 1); // only the header warning
+}
+
+#[test]
+fn valid_task_row_followed_by_the_kill_line_gives_no_warning() {
+    let out = parse(&[TRIGGER, TASKS_START, TASKS_HEADER, TASK_ROW, KILLED]);
+    assert_eq!(out.warnings, no_warnings());
+    assert_eq!(out.events[0].tasks.len(), 1);
+}
+
+#[test]
+fn orphan_kill_line_warns() {
+    let out = parse(&[KILLED]);
+    assert!(out.events.is_empty());
+    assert_eq!(out.warnings, vec![ParseWarning::OrphanKillLine { line: 0 }]);
+}
+
+#[test]
+fn kill_line_after_a_closed_event_is_an_orphan() {
+    let mut input = minimal_event();
+    input.push(KILLED); // a second kill line, no new trigger
+    let out = parse(&input);
+    assert_eq!(out.events.len(), 1);
+    assert_eq!(
+        out.warnings,
+        vec![ParseWarning::OrphanKillLine { line: 16 }]
+    );
+}
+
+#[test]
+fn text_mentioning_killed_process_outside_an_event_is_not_an_orphan() {
+    let out = parse(&["audit: something about Killed process 5 in a message"]);
+    assert_eq!(out.warnings, no_warnings());
+}
+
+#[test]
+fn unrecognized_constraint_still_reads_the_cgroup_paths() {
+    let out = parse(&[
+        TRIGGER,
+        "oom-kill:constraint=SOMETHING_NEW,oom_memcg=/a,task_memcg=/b,task=x,pid=1,uid=0",
+    ]);
+    let cg = out.events[0].cgroup.as_ref().unwrap();
+    assert_eq!(
+        (cg.oom_memcg.as_str(), cg.task_memcg.as_deref()),
+        ("/a", Some("/b"))
+    );
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| matches!(w, ParseWarning::FieldNotParsed { .. }))
+    );
+}
+
+#[test]
+fn unmapped_constraint_keeps_the_known_kind() {
+    let out = parse(&[
+        TRIGGER,
+        STATS_START,
+        "oom-kill:constraint=SOMETHING_NEW,task=x,pid=1,uid=0",
+        KILLED,
+    ]);
+    assert_eq!(out.events[0].kind, OomKind::Cgroup);
+}
+
+#[test]
+fn malformed_task_header_does_not_lose_the_next_line() {
+    let out = parse(&[TRIGGER, TASKS_START, OOM_KILL, KILLED]);
+    assert!(out.events[0].cgroup.is_some());
+}

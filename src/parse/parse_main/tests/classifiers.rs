@@ -279,3 +279,18 @@ fn killed_line_with_bad_pid_warns_and_sets_no_victim() {
     ));
     assert!(ev.victim.is_none());
 }
+
+#[test]
+fn oom_kill_pid_reads_the_exact_pid_key() {
+    assert_eq!(oom_kill_pid(OOM_KILL), Some(83447));
+    assert_eq!(
+        oom_kill_pid("oom-kill:constraint=CONSTRAINT_NONE,global_oom,task=x,pid=12,uid=0"),
+        Some(12)
+    );
+    assert_eq!(
+        oom_kill_pid("oom-kill:constraint=CONSTRAINT_NONE,task_pid=5"),
+        None
+    );
+    assert_eq!(oom_kill_pid("oom-kill:pid=abc"), None);
+    assert_eq!(oom_kill_pid("oom-kill:constraint=CONSTRAINT_MEMCG"), None);
+}
