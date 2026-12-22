@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use thiserror::Error;
 
 use super::source_file::FileSource;
-use crate::facts::facts_main::{CheckItem, Timestamp};
+use crate::facts::data_model::{CheckItem, Timestamp};
 
 pub enum SourceKind {
     Auto, // v0.2: journal, then kmsg

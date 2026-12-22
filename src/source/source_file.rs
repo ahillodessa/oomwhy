@@ -4,7 +4,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 
-use crate::facts::facts_main::{TimeOrigin, Timestamp};
+use crate::facts::data_model::{TimeOrigin, Timestamp};
 
 use super::source_main::{LogLine, LogSource, SourceError};
 

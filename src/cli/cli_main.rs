@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use super::cli_data_model::{OOMWhyCli, OOMWhyCliCommands, SourceKind};
 use super::errors::CliError;
+use crate::facts::facts_main::facts_from_event;
 use crate::{cli::cli_data_model::ExplainArgs, parse::parse_main, source::source_main};
 
 use clap::Parser;
@@ -25,7 +26,10 @@ fn explain(args: ExplainArgs) -> Result<Outcome, CliError> {
     let mut open = source_main::open(&kind)?;
     let lines = open.lines()?;
 
-    let _ = parse_main::parse_events(lines.into_iter());
+    let parse_out = parse_main::parse_events(lines.into_iter());
+    for event in parse_out.events {
+        let _ = facts_from_event(&event);
+    }
     Ok(Outcome::Done)
 }
 

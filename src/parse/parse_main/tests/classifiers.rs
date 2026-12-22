@@ -214,7 +214,7 @@ fn oom_kill_line_gives_kind_and_cgroup_paths() {
     assert_eq!(parse_oom_kill_line(&ll(1, OOM_KILL), &mut ev), None);
     assert_eq!(ev.kind, OomKind::Cgroup);
     let cg = ev.cgroup.unwrap();
-    assert_eq!(cg.oom_memcg, CGROUP);
+    assert_eq!(cg.oom_memcg.as_deref(), Some(CGROUP));
     assert_eq!(cg.task_memcg.as_deref(), Some(CGROUP));
 }
 

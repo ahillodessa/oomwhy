@@ -1,6 +1,6 @@
 use std::str::FromStr;
 
-use crate::facts::facts_main::{self, OomEvent, OomKind, Task, TaskRow, Victim};
+use crate::facts::data_model::{self, OomEvent, OomKind, Task, TaskRow, Victim};
 use crate::source::source_main::LogLine;
 
 const OOM_EVENT_START: &str = "invoked oom-killer:";
@@ -51,7 +51,7 @@ fn new_oom_event(id: usize, line: LogLine) -> OomEvent {
     OomEvent {
         id,
         time: line.time,
-        kind: facts_main::OomKind::Unknown,
+        kind: OomKind::Unknown,
         trigger,
         victim: None,
         cgroup: None,
@@ -66,8 +66,8 @@ fn new_oom_event(id: usize, line: LogLine) -> OomEvent {
 }
 
 fn new_victim(pid: u32, name: &str) -> Victim {
-    facts_main::Victim {
-        task: facts_main::Task {
+    Victim {
+        task: Task {
             pid,
             name: name.to_string(),
         },
@@ -302,7 +302,7 @@ fn parse_oom_kill_line(line: &LogLine, oom_event: &mut OomEvent) -> Option<Parse
                 }
                 "oom_memcg" => {
                     let cgroup = oom_event.cgroup.get_or_insert_default();
-                    cgroup.oom_memcg = val.to_string();
+                    cgroup.oom_memcg = Some(val.to_string());
                 }
                 "task_memcg" => {
                     let cgroup = oom_event.cgroup.get_or_insert_default();

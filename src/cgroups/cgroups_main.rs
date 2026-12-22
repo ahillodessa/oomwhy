@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use thiserror::Error;
 
-use crate::facts::facts_main;
+use crate::facts::data_model;
 
 #[derive(Default, Debug)]
 pub struct CgroupFs {
@@ -12,10 +12,10 @@ impl CgroupFs {
     pub fn new(root: PathBuf) -> Self {
         Self::default()
     }
-    pub fn snapshot(&self, path: &str) -> Result<facts_main::CgroupSnapshot, CgroupError> {
+    pub fn snapshot(&self, path: &str) -> Result<data_model::CgroupSnapshot, CgroupError> {
         Err(CgroupError::Denied)
     }
-    pub fn check_support(&self) -> Vec<facts_main::CheckItem> {
+    pub fn check_support(&self) -> Vec<data_model::CheckItem> {
         let ret_fact = Vec::new();
         ret_fact
     } // v2 mounted, memory controller, memory.peak

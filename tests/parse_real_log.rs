@@ -1,7 +1,7 @@
 mod common;
 
 use common::{TWO_CGROUP_OOMS, parse_fixture};
-use oomwhy::facts::facts_main::OomKind;
+use oomwhy::facts::data_model::OomKind;
 use oomwhy::parse::parse_main::ParseOutput;
 
 fn out() -> ParseOutput {
@@ -39,9 +39,8 @@ fn event_1() {
     assert!(
         e.cgroup
             .as_ref()
-            .unwrap()
-            .oom_memcg
-            .ends_with("run-p83447-i86203.scope")
+            .and_then(|c| c.oom_memcg.as_deref())
+            .is_some_and(|p| p.ends_with("run-p83447-i86203.scope"))
     );
     let m = e.memcg.as_ref().unwrap();
     assert_eq!(
@@ -90,9 +89,8 @@ fn event_2() {
     assert!(
         e.cgroup
             .as_ref()
-            .unwrap()
-            .oom_memcg
-            .ends_with("run-p88133-i88550.scope")
+            .and_then(|c| c.oom_memcg.as_deref())
+            .is_some_and(|p| p.ends_with("run-p88133-i88550.scope"))
     );
     let m = e.memcg.as_ref().unwrap();
     assert_eq!(
