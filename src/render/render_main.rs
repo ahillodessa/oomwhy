@@ -1,4 +1,4 @@
-use crate::facts::facts_main;
+use crate::facts::data_model;
 use crate::rules::rules_main;
 
 use clap::ValueEnum;
@@ -19,7 +19,7 @@ pub enum RenderError {
 } // the only fallible part
 
 pub fn render_report(
-    r: &facts_main::Report,
+    r: &data_model::Report,
     f: Format,
     o: &RenderOptions,
 ) -> Result<String, RenderError> {
@@ -27,7 +27,7 @@ pub fn render_report(
 }
 
 pub fn render_events(
-    e: &[facts_main::OomEvent],
+    e: &[data_model::OomEvent],
     f: Format,
     o: &RenderOptions,
 ) -> Result<String, RenderError> {
@@ -35,8 +35,8 @@ pub fn render_events(
 }
 
 pub fn render_event_detail(
-    e: &facts_main::OomEvent,
-    findings: Option<&[facts_main::Finding]>,
+    e: &data_model::OomEvent,
+    findings: Option<&[data_model::Finding]>,
     f: Format,
     o: &RenderOptions,
 ) -> Result<String, RenderError> {
@@ -44,7 +44,7 @@ pub fn render_event_detail(
 }
 
 pub fn render_check(
-    c: &facts_main::CheckReport,
+    c: &data_model::CheckReport,
     f: Format,
     o: &RenderOptions,
 ) -> Result<String, RenderError> {
@@ -52,7 +52,7 @@ pub fn render_check(
 }
 
 pub fn render_cgroup(
-    s: &facts_main::CgroupSnapshot,
+    s: &data_model::CgroupSnapshot,
     f: Format,
     o: &RenderOptions,
 ) -> Result<String, RenderError> {

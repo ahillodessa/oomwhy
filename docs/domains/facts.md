@@ -51,7 +51,7 @@ sequenceDiagram
     participant R as rules
     participant RN as render
 
-    P->>F: construct OomEvent (types)
+    P-->>C: construct OomEvent (types)
     C->>F: facts_from_event(event)
     F-->>C: facts (source = KernelLog)
     C->>PR: collect_all(event)

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use oomwhy::parse::parse_main::{ParseOutput, parse_events};
 use oomwhy::source::source_main::{self, SourceKind};
 
-pub const TWO_CGROUP_OOMS: &str = "ubuntu26-7.0.0-48-two-cgroup-ooms.log";
+pub const TWO_CGROUP_OOMS: &str = "ubuntu26-7.0.0-48-two-cgroup-ooms-dmesg.log";
 
 pub fn fixture_path(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

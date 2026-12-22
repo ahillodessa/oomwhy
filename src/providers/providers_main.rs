@@ -1,4 +1,4 @@
-use crate::facts::facts_main;
+use crate::facts::data_model;
 
 pub trait FactProvider {
     fn name(&self) -> &'static str;
@@ -6,19 +6,19 @@ pub trait FactProvider {
 }
 
 pub struct ProviderContext<'a> {
-    pub event: &'a facts_main::OomEvent,
+    pub event: &'a data_model::OomEvent,
     pub unit: Option<String>,
     pub container: Option<String>,
 }
 
 pub enum ProviderResult {
-    Facts(Vec<facts_main::Fact>),
+    Facts(Vec<data_model::Fact>),
     NotApplicable(String), // e.g. no unit name known
     Unavailable(String),   // e.g. tool missing, denied, timeout
 }
 
 pub struct Collected {
-    pub facts: Vec<facts_main::Fact>,
+    pub facts: Vec<data_model::Fact>,
     pub checked: Vec<String>, // "systemd: unavailable (systemctl not found)"
 }
 
@@ -28,7 +28,7 @@ pub fn collect_all(providers: &[Box<dyn FactProvider>], ctx: &ProviderContext) -
         checked: Vec::new(),
     }
 }
-pub fn check_available() -> Vec<facts_main::CheckItem> {
+pub fn check_available() -> Vec<data_model::CheckItem> {
     let ret_val = Vec::new();
     ret_val
 } // systemctl, docker, podman present?

@@ -15,7 +15,7 @@ fn minimal_event_is_parsed_completely() {
     assert_eq!(e.kind, OomKind::Cgroup);
     assert_eq!(e.trigger.as_ref().map(|t| t.pid), Some(83447));
     assert_eq!(
-        e.cgroup.as_ref().map(|c| c.oom_memcg.as_str()),
+        e.cgroup.as_ref().and_then(|c| c.oom_memcg.as_deref()),
         Some(CGROUP)
     );
     assert_eq!(e.tasks.len(), 1);
@@ -140,7 +140,10 @@ fn line_after_the_task_table_is_still_classified() {
         KILLED,
     ]);
     assert_eq!(
-        out.events[0].cgroup.as_ref().map(|c| c.oom_memcg.as_str()),
+        out.events[0]
+            .cgroup
+            .as_ref()
+            .and_then(|c| c.oom_memcg.as_deref()),
         Some(CGROUP)
     );
 }
@@ -338,8 +341,8 @@ fn unrecognized_constraint_still_reads_the_cgroup_paths() {
     ]);
     let cg = out.events[0].cgroup.as_ref().unwrap();
     assert_eq!(
-        (cg.oom_memcg.as_str(), cg.task_memcg.as_deref()),
-        ("/a", Some("/b"))
+        (cg.oom_memcg.as_deref(), cg.task_memcg.as_deref()),
+        (Some("/a"), Some("/b"))
     );
     assert!(
         out.warnings
